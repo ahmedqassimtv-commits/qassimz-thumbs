@@ -277,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
         height=SPLASH_SIZE[1],
         frameless=True,
         resizable=False,
-        hidden=True,
+        hidden=False,
         on_top=True,
         background_color=bg_hex,
     )
@@ -294,6 +294,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     controls.window = main_win
     bridge.attach(splash_win, main_win)
+    bridge.splash_ready()
 
     try:
         webview.start(gui="edgechromium" if sys.platform == "win32" else None)

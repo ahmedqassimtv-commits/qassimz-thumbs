@@ -1,10 +1,9 @@
 name: Build & Release
 
-# Every push to main: read AppVersion from src/Viewer/MainForm.cs.
-# If release vX.Y.Z doesn't exist yet → build Setup + Portable and publish it.
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -23,7 +22,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VER=$(grep -oP 'AppVersion = "\K[^"]+' src/Viewer/MainForm.cs)
+          VER=$(grep -oP '^APP_VERSION = "\K[^"]+' app/__init__.py)
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "tag=v$VER" >> "$GITHUB_OUTPUT"
           if gh release view "v$VER" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
@@ -33,22 +32,51 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
-      - name: Build
-        run: dotnet build QassimzThumbs.sln -c Release -p:Version=${{ needs.version.outputs.ver }}
-      - name: Stage app folder
+
+      - name: Build 64-bit COM Shell Thumbnail Provider DLL
+        run: dotnet build src/Shell/QassimzThumbs.Shell.csproj -c Release -p:Version=${{ needs.version.outputs.ver }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build React + TypeScript + Tailwind UI & Splash
+        working-directory: frontend
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install Python dependencies & run unit tests
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+          python -m unittest discover -s tests -v
+
+      - name: Package QASSIMZ Thumbs desktop app (PyInstaller)
+        run: python -m PyInstaller --noconfirm --clean qassimz-thumbs.spec
+
+      - name: Stage app folder (Desktop EXE + 64-bit Shell COM DLL)
         shell: pwsh
         run: |
           $v = "${{ needs.version.outputs.ver }}"
           New-Item -ItemType Directory -Force dist/app, "dist/app/shell/$v" | Out-Null
-          Copy-Item src/Viewer/bin/Release/net48/* dist/app -Recurse -Force
+          Copy-Item "dist/QASSIMZ Thumbs/*" dist/app -Recurse -Force
           Copy-Item src/Shell/bin/Release/net48/QassimzThumbs.Shell.dll "dist/app/shell/$v/"
-          Remove-Item dist/app/*.pdb -ErrorAction SilentlyContinue
-          Get-ChildItem dist/app -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+          Copy-Item src/Shell/bin/Release/net48/QassimzThumbs.Shell.dll "dist/app/shell/"
+          Get-ChildItem dist/app -Depth 2 | Select-Object FullName, Length | Format-Table -AutoSize
+
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
+
       - name: Arabic language file for the installer
         shell: pwsh
         continue-on-error: true
@@ -60,18 +88,20 @@ jobs:
                            "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Arabic.isl")) {
             try { Invoke-WebRequest $u -OutFile installer/Arabic.isl -ErrorAction Stop; exit 0 } catch {}
           }
+
       - name: Build installer
         shell: pwsh
         run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVer=${{ needs.version.outputs.ver }}" installer\setup.iss'
+
       - name: Portable zip
         shell: pwsh
-        run: Compress-Archive -Path "dist/app/*" -DestinationPath "dist/QASSIMZ-Thumbs-Portable.zip"
+        run: Compress-Archive -Path "dist/app/*" -DestinationPath "dist/QASSIMZ-Thumbs-Portable.zip" -Force
+
       - name: Build Delta Package (.qpkg + manifest.json)
         shell: pwsh
         run: |
-          $ver = ${{ needs.version.outputs.ver }}
+          $ver = "${{ needs.version.outputs.ver }}"
           $ver = ($ver -replace '^[vV]', '')
-          if (-not $ver) { $ver = '1.0.0' }
           Invoke-WebRequest "https://raw.githubusercontent.com/ahmedqassimtv-commits/qassimz-hub/main/tools/qpkg_packager.py" -OutFile "qpkg_packager.py" -UseBasicParsing
           python qpkg_packager.py pack --input "dist/app" --output-dir "dist/delta" --app-id "qassimz-thumbs" --version "$ver"
           python qpkg_packager.py verify --manifest "dist/delta/manifest.json" --qpkg "dist/delta/qassimz-thumbs-v$ver.qpkg"
@@ -82,6 +112,9 @@ jobs:
           path: |
             dist/QASSIMZ-Thumbs-Setup-*.exe
             dist/QASSIMZ-Thumbs-Portable.zip
+            dist/delta/manifest.json
+            dist/delta/*.qpkg
+
       - name: Publish release
         if: needs.version.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
@@ -91,13 +124,10 @@ jobs:
           name: QASSIMZ Thumbs ${{ needs.version.outputs.tag }}
           make_latest: true
           body: |
-            ## ⬇️ التحميل
-            - **QASSIMZ-Thumbs-Setup**: التسطيب العادي (موصى بيه، وبيشغّل المصغّرات في الويندوز وبيحدّث نفسه)
-            - **Portable.zip**: من غير تسطيب (شغّل المصغّرات من ⚙ الإعدادات)
-            dist/delta/manifest.json
-            dist/delta/*.qpkg
-
-            لو ظهرت شاشة SmartScreen: **More info ← Run anyway**.
+            ## ⬇️ QASSIMZ Thumbs ${{ needs.version.outputs.tag }}
+            - **QASSIMZ-Thumbs-Setup-${{ needs.version.outputs.ver }}.exe**: معالج التثبيت الرسمي بالواجهة الجديدة `Darkroom Editorial` وشاشة البداية المتحركة ومزوّد المصغرات 64-bit (`HKCU` بدون UAC).
+            - **QASSIMZ-Thumbs-Portable.zip**: النسخة المحمولة بدون تثبيت.
+            - **manifest.json + .qpkg**: حزمة التحديث التفاضلي لمنظومة قَاسِمز.
           files: |
             dist/QASSIMZ-Thumbs-Setup-*.exe
             dist/QASSIMZ-Thumbs-Portable.zip
@@ -112,7 +142,7 @@ jobs:
         shell: bash
         run: |
           if [ -z "$HUB_SYNC_TOKEN" ]; then
-            echo "QASSIMZ_HUB_DISPATCH_TOKEN not set; Hub 30-min scheduled sync will pick up this release."
+            echo "QASSIMZ_HUB_DISPATCH_TOKEN not set; Hub 10-min scheduled sync will pick up this release."
             exit 0
           fi
           curl -fsSL -X POST \

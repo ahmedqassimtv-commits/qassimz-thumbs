@@ -15,6 +15,10 @@ def repo_root() -> Path:
 
 
 def ui_dir() -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    candidate = base / "app" / "ui"
+    if candidate.is_dir():
+        return candidate
     return Path(__file__).resolve().parent / "ui"
 
 
