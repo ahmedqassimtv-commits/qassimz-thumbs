@@ -23,6 +23,7 @@ from .config import load_settings, save_settings
 from .paths import ui_dir
 from .preview_extractor import extract_preview_bytes, extract_preview_file
 from .shell_registry import ShellRegistryManager
+from .updater import check_for_update, download_and_launch_update
 
 ALLOWED: frozenset[str] = frozenset({
     "get_formats_status",
@@ -30,6 +31,8 @@ ALLOWED: frozenset[str] = frozenset({
     "enable_all_formats",
     "rebuild_thumbnail_cache",
     "preview_file",
+    "check_update",
+    "install_update",
     "splash_ready",
     "ui_ready",
     "boot_status",
@@ -162,6 +165,14 @@ class ThumbsApi:
     def _op_save_settings(self, payload: dict[str, Any]) -> dict[str, Any]:
         updated = save_settings(payload, self.settings_file)
         return {"ok": True, **updated}
+
+    def _op_check_update(self, _payload: dict[str, Any]) -> dict[str, Any]:
+        return check_for_update(APP_VERSION)
+
+    def _op_install_update(self, payload: dict[str, Any]) -> dict[str, Any]:
+        setup_url = str(payload.get("setup_url") or "")
+        release_url = str(payload.get("release_url") or "")
+        return download_and_launch_update(setup_url, release_url)
 
     def _op_win_minimize(self, _payload: dict[str, Any]) -> dict[str, Any]:
         if self.window_controls is not None:

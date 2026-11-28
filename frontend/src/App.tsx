@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { Download, X } from "lucide-react";
 import { Titlebar, type TabId } from "./components/Titlebar";
 import { ShellFormatsTab } from "./components/ShellFormatsTab";
 import { QuickViewerTab } from "./components/QuickViewerTab";
-import { api, type FormatsStatusResponse } from "./lib/api";
+import { api, type FormatsStatusResponse, type UpdateStatusResponse } from "./lib/api";
 import { getCopy, type Lang, type Theme } from "./lib/i18n";
 
 function readInitialTheme(): Theme {
@@ -24,6 +25,9 @@ export function App() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateStatusResponse | null>(null);
+  const [updating, setUpdating] = useState(false);
+  const [dismissedUpdate, setDismissedUpdate] = useState(false);
 
   const copy = getCopy(lang);
 
@@ -79,12 +83,34 @@ export function App() {
       await refreshStatus();
       if (active) {
         api.uiReady().catch(() => {});
+        // Silent background update check (does not require QASSIMZ Hub)
+        api.checkUpdate().then((res) => {
+          if (active && res.ok && res.update_available) {
+            setUpdateInfo(res);
+          }
+        }).catch(() => {});
       }
     })();
     return () => {
       active = false;
     };
   }, [refreshStatus]);
+
+  async function handleInstallUpdate() {
+    if (!updateInfo) return;
+    setUpdating(true);
+    try {
+      const res = await api.installUpdate(updateInfo.setup_url, updateInfo.release_url);
+      if (!res.ok) {
+        setNotice({
+          kind: "error",
+          text: lang === "ar" ? res.message_ar || "تعذّر التحديث." : res.message_en || "Update failed.",
+        });
+      }
+    } finally {
+      setUpdating(false);
+    }
+  }
 
   async function handleToggleFormat(id: string, enabled: boolean) {
     setBusyId(id);
@@ -117,7 +143,7 @@ export function App() {
       if (!res.ok) {
         setNotice({
           kind: "error",
-          text: lang === "ar" ? res.message_ar || "فشل تحديث الصيغ." : res.message_en || "Failed to update formats.",
+          text: lang === "ar" ? res.message_ar || "فشل تحديث الصيغة." : res.message_en || "Failed to update formats.",
         });
       } else {
         setStatus(res);
@@ -178,6 +204,52 @@ export function App() {
           onToggleTheme={handleToggleTheme}
           copy={copy}
         />
+
+        {updateInfo && updateInfo.update_available && !dismissedUpdate && (
+          <div
+            data-testid="in-app-update-banner"
+            className="px-4 py-2 flex items-center justify-between gap-3 shrink-0"
+            style={{
+              background: "var(--accent-soft)",
+              borderBottom: "1px solid var(--accent-border)",
+            }}
+          >
+            <div className="flex items-center gap-2 text-[13px] font-medium">
+              <Download size={15} style={{ color: "var(--accent)" }} />
+              <span>
+                {lang === "ar"
+                  ? `تحديث جديد متاح (v${updateInfo.latest_version}) — يمكنك التحديث مباشرة الآن`
+                  : `New update available (v${updateInfo.latest_version}) — update directly now`}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={updating}
+                onClick={() => void handleInstallUpdate()}
+                className="h-7 px-3 rounded-md text-[12.5px] font-semibold cursor-pointer disabled:opacity-60"
+                style={{ background: "var(--accent)", color: "#0C0C0E" }}
+              >
+                {updating
+                  ? lang === "ar"
+                    ? "جارٍ التحميل…"
+                    : "Downloading…"
+                  : lang === "ar"
+                    ? "تحديث الآن"
+                    : "Update Now"}
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss update"
+                onClick={() => setDismissedUpdate(true)}
+                className="h-7 w-7 rounded-md flex items-center justify-center cursor-pointer"
+                style={{ color: "var(--ink-secondary)" }}
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="flex-1 min-h-0 overflow-hidden relative">
           <AnimatePresence mode="wait">

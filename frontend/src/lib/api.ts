@@ -103,6 +103,15 @@ async function postApi<T>(endpoint: string, payload: Record<string, unknown> = {
   return (await res.json()) as T;
 }
 
+export interface UpdateStatusResponse {
+  ok: boolean;
+  update_available: boolean;
+  current_version: string;
+  latest_version: string;
+  setup_url: string;
+  release_url: string;
+}
+
 export const api = {
   getFormatsStatus: () => postApi<FormatsStatusResponse>("get_formats_status"),
   toggleFormat: (format_id: string, enabled: boolean) =>
@@ -112,6 +121,12 @@ export const api = {
   rebuildThumbnailCache: () => postApi<RebuildCacheResponse>("rebuild_thumbnail_cache"),
   previewFile: (payload: { path?: string; filename?: string; data_b64?: string; file_size?: number }) =>
     postApi<PreviewResponse>("preview_file", payload),
+  checkUpdate: () => postApi<UpdateStatusResponse>("check_update"),
+  installUpdate: (setup_url: string, release_url: string) =>
+    postApi<{ ok: boolean; launched?: boolean; message_ar?: string; message_en?: string }>(
+      "install_update",
+      { setup_url, release_url },
+    ),
   splashReady: () => postApi<{ ok: boolean }>("splash_ready"),
   uiReady: () => postApi<{ ok: boolean }>("ui_ready"),
   bootStatus: () => postApi<BootStatusResponse>("boot_status"),
