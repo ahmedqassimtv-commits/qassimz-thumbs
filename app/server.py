@@ -170,9 +170,14 @@ class ThumbsApi:
         return check_for_update(APP_VERSION)
 
     def _op_install_update(self, payload: dict[str, Any]) -> dict[str, Any]:
-        setup_url = str(payload.get("setup_url") or "")
-        release_url = str(payload.get("release_url") or "")
-        return download_and_launch_update(setup_url, release_url)
+        return download_and_launch_update(
+            str(payload.get("setup_url") or ""),
+            str(payload.get("release_url") or ""),
+            delta_manifest_url=str(payload.get("delta_manifest_url") or ""),
+            delta_qpkg_url=str(payload.get("delta_qpkg_url") or ""),
+            delta_manifest_sha256=str(payload.get("delta_manifest_sha256") or ""),
+            latest_version=str(payload.get("latest_version") or ""),
+        )
 
     def _op_win_minimize(self, _payload: dict[str, Any]) -> dict[str, Any]:
         if self.window_controls is not None:

@@ -108,7 +108,14 @@ export interface UpdateStatusResponse {
   update_available: boolean;
   current_version: string;
   latest_version: string;
+  delta_available?: boolean;
+  delta_bytes?: number;
+  full_bytes?: number;
+  saved_pct?: number;
   setup_url: string;
+  delta_manifest_url?: string;
+  delta_qpkg_url?: string;
+  delta_manifest_sha256?: string;
   release_url: string;
 }
 
@@ -122,10 +129,17 @@ export const api = {
   previewFile: (payload: { path?: string; filename?: string; data_b64?: string; file_size?: number }) =>
     postApi<PreviewResponse>("preview_file", payload),
   checkUpdate: () => postApi<UpdateStatusResponse>("check_update"),
-  installUpdate: (setup_url: string, release_url: string) =>
-    postApi<{ ok: boolean; launched?: boolean; message_ar?: string; message_en?: string }>(
+  installUpdate: (info: UpdateStatusResponse) =>
+    postApi<{ ok: boolean; method?: string; restart_required?: boolean; launched?: boolean; message_ar?: string; message_en?: string }>(
       "install_update",
-      { setup_url, release_url },
+      {
+        setup_url: info.setup_url,
+        release_url: info.release_url,
+        delta_manifest_url: info.delta_manifest_url || "",
+        delta_qpkg_url: info.delta_qpkg_url || "",
+        delta_manifest_sha256: info.delta_manifest_sha256 || "",
+        latest_version: info.latest_version,
+      },
     ),
   splashReady: () => postApi<{ ok: boolean }>("splash_ready"),
   uiReady: () => postApi<{ ok: boolean }>("ui_ready"),

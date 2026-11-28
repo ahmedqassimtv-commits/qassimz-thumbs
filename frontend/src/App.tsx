@@ -100,12 +100,18 @@ export function App() {
     if (!updateInfo) return;
     setUpdating(true);
     try {
-      const res = await api.installUpdate(updateInfo.setup_url, updateInfo.release_url);
+      const res = await api.installUpdate(updateInfo);
       if (!res.ok) {
         setNotice({
           kind: "error",
           text: lang === "ar" ? res.message_ar || "تعذّر التحديث." : res.message_en || "Update failed.",
         });
+      } else if (res.restart_required) {
+        setNotice({
+          kind: "ok",
+          text: lang === "ar" ? res.message_ar || "تم التحديث الذكي! أعد تشغيل البرنامج." : res.message_en || "Delta update applied! Restart app.",
+        });
+        setDismissedUpdate(true);
       }
     } finally {
       setUpdating(false);
@@ -218,8 +224,16 @@ export function App() {
               <Download size={15} style={{ color: "var(--accent)" }} />
               <span>
                 {lang === "ar"
-                  ? `تحديث جديد متاح (v${updateInfo.latest_version}) — يمكنك التحديث مباشرة الآن`
-                  : `New update available (v${updateInfo.latest_version}) — update directly now`}
+                  ? `تحديث ذكي متاح (v${updateInfo.latest_version}${
+                      updateInfo.delta_bytes && updateInfo.delta_bytes > 0
+                        ? ` · ${Math.max(1, Math.round(updateInfo.delta_bytes / 1024))} KB فقط — توفير ${Math.round(updateInfo.saved_pct || 0)}%`
+                        : ""
+                    })`
+                  : `Smart Delta Update available (v${updateInfo.latest_version}${
+                      updateInfo.delta_bytes && updateInfo.delta_bytes > 0
+                        ? ` · ${Math.max(1, Math.round(updateInfo.delta_bytes / 1024))} KB only — ${Math.round(updateInfo.saved_pct || 0)}% saved`
+                        : ""
+                    })`}
               </span>
             </div>
             <div className="flex items-center gap-2">

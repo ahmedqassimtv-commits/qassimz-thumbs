@@ -2,5 +2,5 @@
 from __future__ import annotations
 
 APP_NAME = "QASSIMZ Thumbs"
-APP_VERSION = "1.4.2"
+APP_VERSION = "1.4.3"
 APP_COPYRIGHT = "© 2026 QASSIMZ. All rights reserved."
